@@ -15,8 +15,19 @@ describe('PublicacionesService', () => {
     create: jest.Mock;
     find: jest.Mock;
     findOne: jest.Mock;
+    createQueryBuilder: jest.Mock;
     save: jest.Mock;
     remove: jest.Mock;
+  };
+  let queryBuilder!: {
+    select: jest.Mock;
+    addSelect: jest.Mock;
+    leftJoin: jest.Mock;
+    where: jest.Mock;
+    orderBy: jest.Mock;
+    addOrderBy: jest.Mock;
+    getMany: jest.Mock;
+    getOne: jest.Mock;
   };
 
   const author: AuthenticatedUser = {
@@ -36,10 +47,21 @@ describe('PublicacionesService', () => {
   } as Publicacion;
 
   beforeEach(() => {
+    queryBuilder = {
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([publication]),
+      getOne: jest.fn().mockResolvedValue(publication),
+    };
     repository = {
       create: jest.fn((input) => input),
       find: jest.fn().mockResolvedValue([publication]),
       findOne: jest.fn().mockResolvedValue(publication),
+      createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
       save: jest.fn(async (input) => ({ ...input, id: publication.id })),
       remove: jest.fn().mockResolvedValue(publication),
     };
@@ -47,7 +69,9 @@ describe('PublicacionesService', () => {
   });
 
   it('creates a publication using the authenticated user as author', async () => {
-    await service.create({ title: 'Título', content: 'Contenido' }, author);
+    await expect(
+      service.create({ title: 'Título', content: 'Contenido' }, author),
+    ).resolves.toBe(publication);
 
     expect(repository.create).toHaveBeenCalledWith({
       title: 'Título',
@@ -55,26 +79,37 @@ describe('PublicacionesService', () => {
       author: { id: author.id },
     });
     expect(repository.save).toHaveBeenCalled();
+    expect(repository.createQueryBuilder).toHaveBeenCalledWith('publication');
+    expect(queryBuilder.where).toHaveBeenCalledWith('publication.id = :id', {
+      id: publication.id,
+    });
+    expect(queryBuilder.getOne).toHaveBeenCalled();
   });
 
   it('lists publications and returns one publication by id', async () => {
     await expect(service.findAll()).resolves.toEqual([publication]);
     await expect(service.findOne(publication.id)).resolves.toBe(publication);
-    expect(repository.findOne).toHaveBeenCalledWith({
-      where: { id: publication.id },
-      select: {
-        id: true,
-        title: true,
-        content: true,
-        createdAt: true,
-        author: { id: true, name: true },
-      },
-      relations: { author: true },
+    expect(repository.createQueryBuilder).toHaveBeenNthCalledWith(
+      1,
+      'publication',
+    );
+    expect(queryBuilder.leftJoin).toHaveBeenCalledWith(
+      'publication.author',
+      'author',
+    );
+    expect(queryBuilder.addSelect).toHaveBeenCalledWith([
+      'author.id',
+      'author.name',
+    ]);
+    expect(queryBuilder.getMany).toHaveBeenCalled();
+    expect(queryBuilder.where).toHaveBeenCalledWith('publication.id = :id', {
+      id: publication.id,
     });
+    expect(queryBuilder.getOne).toHaveBeenCalled();
   });
 
   it('returns 404 when a publication does not exist', async () => {
-    repository.findOne.mockResolvedValue(null);
+    queryBuilder.getOne.mockResolvedValue(null);
 
     await expect(service.findOne(404)).rejects.toBeInstanceOf(NotFoundException);
   });

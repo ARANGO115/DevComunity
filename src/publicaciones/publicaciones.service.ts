@@ -31,34 +31,39 @@ export class PublicacionesService {
 	}
 
 	findAll(): Promise<Publicacion[]> {
-		return this.publicacionesRepository.find({
-			select: {
-				id: true,
-				title: true,
-				content: true,
-				createdAt: true,
-				author: { id: true, name: true },
-			},
-			relations: { author: true },
-			order: { createdAt: 'DESC', id: 'DESC' },
-		});
+		return this.publicacionesRepository
+			.createQueryBuilder('publication')
+			.leftJoin('publication.author', 'author')
+			.select([
+				'publication.id',
+				'publication.title',
+				'publication.content',
+				'publication.createdAt',
+			])
+			.addSelect(['author.id', 'author.name'])
+			.orderBy('publication.createdAt', 'DESC')
+			.addOrderBy('publication.id', 'DESC')
+			.getMany();
 	}
 
 	async findOne(id: number): Promise<Publicacion> {
-		const publicacion = await this.publicacionesRepository.findOne({
-			where: { id },
-			select: {
-				id: true,
-				title: true,
-				content: true,
-				createdAt: true,
-				author: { id: true, name: true },
-			},
-			relations: { author: true },
-		});
+		const publicacion = await this.publicacionesRepository
+			.createQueryBuilder('publication')
+			.leftJoin('publication.author', 'author')
+			.select([
+				'publication.id',
+				'publication.title',
+				'publication.content',
+				'publication.createdAt',
+			])
+			.addSelect(['author.id', 'author.name'])
+			.where('publication.id = :id', { id })
+			.getOne();
+
 		if (!publicacion) {
 			throw new NotFoundException('Publicación no encontrada.');
 		}
+
 		return publicacion;
 	}
 
