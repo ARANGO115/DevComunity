@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Logger,
   NotFoundException,
   ValidationPipe,
 } from "@nestjs/common";
@@ -14,6 +15,7 @@ import { CreateComentarioDto } from "../src/comentarios/dto/create-comentario.dt
 import { UpdateComentarioDto } from "../src/comentarios/dto/update-comentario.dto";
 import { Comentario } from "../src/comentarios/entities/comentario.entity";
 import { ComentariosService } from "../src/comentarios/comentarios.service";
+import { MailService } from "../src/mail/mail.service";
 
 describe("ComentariosService", () => {
   let service: ComentariosService;
@@ -24,7 +26,13 @@ describe("ComentariosService", () => {
     findOne: jest.Mock;
     remove: jest.Mock;
   };
-  let publicationsRepository: { findOneBy: jest.Mock };
+  let publicationsRepository: { findOneBy: jest.Mock; findOne: jest.Mock };
+  let mailService: { sendNewCommentNotification: jest.Mock };
+  const publicationOwner = {
+    id: 3,
+    name: "Katherine Johnson",
+    email: "katherine@example.com",
+  };
 
   const author: AuthenticatedUser = {
     id: 1,
@@ -60,29 +68,48 @@ describe("ComentariosService", () => {
     };
     publicationsRepository = {
       findOneBy: jest.fn().mockResolvedValue({ id: 20 }),
+      findOne: jest.fn().mockResolvedValue({
+        id: 20,
+        title: "Publicación de prueba",
+        author: publicationOwner,
+      }),
+    };
+    mailService = {
+      sendNewCommentNotification: jest.fn().mockResolvedValue(undefined),
     };
     service = new ComentariosService(
       commentsRepository as unknown as Repository<Comentario>,
       publicationsRepository as unknown as Repository<Publicacion>,
+      mailService as unknown as MailService,
     );
   });
 
   it("creates a comment using the authenticated author and existing publication", async () => {
     commentsRepository.save.mockResolvedValueOnce({ ...comment, id: 10 });
+    const content = "Nuevo comentario";
 
     const result = await service.create(
       20,
-      { content: "Nuevo comentario" } as CreateComentarioDto,
+      { content } as CreateComentarioDto,
       author,
     );
 
-    expect(publicationsRepository.findOneBy).toHaveBeenCalledWith({ id: 20 });
+    expect(publicationsRepository.findOne).toHaveBeenCalledWith({
+      where: { id: 20 },
+      relations: { author: true },
+    });
     expect(commentsRepository.create).toHaveBeenCalledWith({
-      content: "Nuevo comentario",
+      content,
       publication: { id: 20 },
       author: { id: author.id },
     });
     expect(commentsRepository.save).toHaveBeenCalled();
+    expect(mailService.sendNewCommentNotification).toHaveBeenCalledWith(
+      publicationOwner.email,
+      "Publicación de prueba",
+      author.name,
+      content,
+    );
     expect(commentsRepository.findOne).toHaveBeenCalledWith({
       where: { id: 10 },
       relations: { author: true, publication: true },
@@ -92,8 +119,42 @@ describe("ComentariosService", () => {
     expect(JSON.stringify(result)).not.toContain(author.email);
   });
 
+  it("does not send a notification when the publication author comments", async () => {
+    await service.create(
+      20,
+      { content: "Mi propio comentario" } as CreateComentarioDto,
+      { ...author, id: publicationOwner.id },
+    );
+
+    expect(commentsRepository.save).toHaveBeenCalled();
+    expect(mailService.sendNewCommentNotification).not.toHaveBeenCalled();
+  });
+
+  it("logs SMTP failures without failing comment creation", async () => {
+    const smtpError = new Error("SMTP unavailable");
+    mailService.sendNewCommentNotification.mockRejectedValueOnce(smtpError);
+    const loggerError = jest
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+
+    await expect(
+      service.create(
+        20,
+        { content: "Comentario persistido" } as CreateComentarioDto,
+        author,
+      ),
+    ).resolves.toEqual(expect.objectContaining({ content: comment.content }));
+
+    expect(commentsRepository.save).toHaveBeenCalled();
+    expect(loggerError).toHaveBeenCalledWith(
+      "No se pudo enviar la notificación de comentario para la publicación 20.",
+      smtpError.stack,
+    );
+    loggerError.mockRestore();
+  });
+
   it("does not create a comment for a missing publication", async () => {
-    publicationsRepository.findOneBy.mockResolvedValue(null);
+    publicationsRepository.findOne.mockResolvedValue(null);
 
     await expect(
       service.create(

@@ -4,6 +4,7 @@ import * as Joi from "joi";
 import { AuthModule } from "./auth/auth.module";
 import { ComentariosModule } from "./comentarios/comentarios.module";
 import { DatabaseModule } from "./database/database.module";
+import { MailModule } from "./mail/mail.module";
 import { PublicacionesModule } from "./publicaciones/publicaciones.module";
 import { ReaccionesModule } from "./reacciones/reacciones.module";
 import { RolesModule } from "./roles/roles.module";
@@ -28,9 +29,15 @@ import { UsersModule } from "./users/users.module";
           .invalid("REEMPLAZAR_POR_UN_SECRETO_ALEATORIO")
           .required(),
         JWT_EXPIRES_IN: Joi.string().default("1d"),
+        MAIL_HOST: Joi.string().required(),
+        MAIL_PORT: Joi.number().port().default(587),
+        MAIL_USER: Joi.string().required(),
+        MAIL_PASS: Joi.string().required(),
+        MAIL_FROM: Joi.string().email().required(),
       }),
     }),
     DatabaseModule,
+    MailModule,
     UsersModule,
     RolesModule,
     AuthModule,

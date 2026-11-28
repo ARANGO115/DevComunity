@@ -1,12 +1,14 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface";
 import { UserRole } from "../common/enums/user-role.enum";
+import { MailService } from "../mail/mail.service";
 import { Publicacion } from "../publicaciones/entities/publicacion.entity";
 import { ComentarioResponseDto } from "./dto/comentario-response.dto";
 import { CreateComentarioDto } from "./dto/create-comentario.dto";
@@ -15,11 +17,14 @@ import { Comentario } from "./entities/comentario.entity";
 
 @Injectable()
 export class ComentariosService {
+  private readonly logger = new Logger(ComentariosService.name);
+
   constructor(
     @InjectRepository(Comentario)
     private readonly comentariosRepository: Repository<Comentario>,
     @InjectRepository(Publicacion)
     private readonly publicacionesRepository: Repository<Publicacion>,
+    private readonly mailService: MailService,
   ) {}
 
   async create(
@@ -27,7 +32,7 @@ export class ComentariosService {
     dto: CreateComentarioDto,
     author: AuthenticatedUser,
   ): Promise<ComentarioResponseDto> {
-    await this.ensurePublicationExists(publicationId);
+    const publicacion = await this.findPublicationOrThrow(publicationId);
 
     const comentario = this.comentariosRepository.create({
       content: dto.content,
@@ -35,6 +40,22 @@ export class ComentariosService {
       author: { id: author.id },
     });
     const savedComentario = await this.comentariosRepository.save(comentario);
+    if (publicacion.author.id !== author.id) {
+      try {
+        await this.mailService.sendNewCommentNotification(
+          publicacion.author.email,
+          publicacion.title,
+          author.name,
+          dto.content.slice(0, 200),
+        );
+      } catch (error) {
+        this.logger.error(
+          `No se pudo enviar la notificación de comentario para la publicación ${publicationId}.`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+
     return this.toResponse(await this.findCommentOrThrow(savedComentario.id));
   }
 
@@ -81,6 +102,20 @@ export class ComentariosService {
     if (!publicacion) {
       throw new NotFoundException("La publicación no existe.");
     }
+  }
+
+  private async findPublicationOrThrow(
+    publicationId: number,
+  ): Promise<Publicacion> {
+    const publicacion = await this.publicacionesRepository.findOne({
+      where: { id: publicationId },
+      relations: { author: true },
+    });
+    if (!publicacion) {
+      throw new NotFoundException("La publicación no existe.");
+    }
+
+    return publicacion;
   }
 
   private async findCommentOrThrow(id: number): Promise<Comentario> {
