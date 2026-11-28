@@ -1,5 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import * as nodemailer from "nodemailer";
+import { UserRole } from "../src/common/enums/user-role.enum";
 import { MailService } from "../src/mail/mail.service";
 
 jest.mock("nodemailer", () => ({
@@ -45,12 +46,34 @@ describe("MailService", () => {
       from: "no-reply@example.com",
       to: "author@example.com",
       subject: "Nuevo comentario en tu publicación",
-      html: expect.stringContaining(
-        "Ideas &lt;para todos&gt;",
-      ),
+      html: expect.stringContaining("Ideas &lt;para todos&gt;"),
     });
     const html = sendMail.mock.calls[0][0].html as string;
     expect(html).toContain("Grace &amp; Hopper");
     expect(html).toContain("Contenido del comentario");
+  });
+
+  it("sends a styled HTML moderation receipt with cascade and UTC timestamp", async () => {
+    const deletedAt = new Date("2026-11-28T19:00:00.000Z");
+    await service.sendModerationNotice("author@example.com", {
+      contentType: "publicación",
+      reference: "Título <retirado>",
+      executorRole: UserRole.ADMIN,
+      deletedAt,
+      cascadeDeletion: true,
+    });
+
+    const message = sendMail.mock.calls[0][0];
+    expect(message.subject).toBe(
+      "Aviso de moderación de contenido - DevCommunity",
+    );
+    expect(message.html).toContain("DevCommunity");
+    expect(message.html).toContain("publicación");
+    expect(message.html).toContain("Título &lt;retirado&gt;");
+    expect(message.html).toContain("ADMIN");
+    expect(message.html).toContain("2026-11-28T19:00:00.000Z UTC");
+    expect(message.html).toContain("se eliminaron en cascada");
+    expect(message.html).toContain("border-top: 5px solid");
+    expect(message).not.toHaveProperty("text");
   });
 });

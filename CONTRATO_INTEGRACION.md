@@ -72,10 +72,10 @@ Si el proyecto ya utiliza entidades en español u otra convención coherente, no
 | Editar comentario propio | Sí | Sí, si es autor | Sí, si es autor |
 | Editar comentario ajeno | No | No | No, según el caso práctico |
 | Eliminar comentario propio | Sí | Sí | Sí |
-| Eliminar comentario ajeno | No | Sí | Confirmar el alcance exacto del caso antes de ampliar permisos |
+| Eliminar comentario ajeno | No | Sí | Sí |
 | Dar/quitar like propio | Sí, autenticado | Sí, autenticado | Sí, autenticado |
 
-**Fuente de permisos:** el caso práctico indica que la edición de publicaciones corresponde al autor o ADMIN; la eliminación de publicaciones, al autor, MODERADOR o ADMIN; la edición de comentarios, solo al autor; y la eliminación de comentarios, al autor o MODERADOR. No ampliar permisos silenciosamente.
+**Fuente de permisos:** el caso práctico indica que la edición de publicaciones corresponde al autor o ADMIN; la eliminación de publicaciones, al autor, MODERADOR o ADMIN; la edición de comentarios, solo al autor; y la eliminación de comentarios, al autor, MODERADOR o ADMIN conforme a HU-04.
 
 ## 4. Contrato de autenticación
 
@@ -119,7 +119,7 @@ Los roles son los valores fijos de `UserRole` (`ADMIN`, `MODERADOR`, `USUARIO`);
 - `PATCH /comments/:id`
 - `DELETE /comments/:id`
 
-El módulo de comentarios implementa estas rutas. El cuerpo de creación y edición contiene `content` (cadena no vacía de hasta 2000 caracteres); el autor se obtiene de `request.user`. La respuesta solo expone `id`, `content`, `publicationId`, `author` (`id`, `name`) y `createdAt`. Solo el autor puede editar; el autor o MODERADOR puede eliminar. La consulta por publicación es pública.
+El módulo de comentarios implementa estas rutas. El cuerpo de creación y edición contiene `content` (cadena no vacía de hasta 2000 caracteres); el autor se obtiene de `request.user`. La respuesta solo expone `id`, `content`, `publicationId`, `author` (`id`, `name`) y `createdAt`. Solo el autor puede editar; el autor, MODERADOR o ADMIN puede eliminar. La consulta por publicación es pública.
 
 ### Likes
 - `POST /publications/:publicationId/likes`

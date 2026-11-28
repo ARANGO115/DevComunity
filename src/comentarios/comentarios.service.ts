@@ -86,13 +86,36 @@ export class ComentariosService {
 
   async remove(id: number, user: AuthenticatedUser): Promise<void> {
     const comentario = await this.findCommentOrThrow(id);
-    if (comentario.author.id !== user.id && user.role !== UserRole.MODERADOR) {
+    const isAuthor = comentario.author.id === user.id;
+    const executorRole =
+      user.role === UserRole.MODERADOR
+        ? UserRole.MODERADOR
+        : user.role === UserRole.ADMIN
+          ? UserRole.ADMIN
+          : undefined;
+    if (!isAuthor && executorRole === undefined) {
       throw new ForbiddenException(
-        "Solo el autor o un moderador puede eliminar este comentario.",
+        "Solo el autor, un moderador o un administrador puede eliminar este comentario.",
       );
     }
 
     await this.comentariosRepository.remove(comentario);
+    if (!isAuthor && executorRole !== undefined) {
+      try {
+        await this.mailService.sendModerationNotice(comentario.author.email, {
+          contentType: "comentario",
+          reference: `Comentario #${comentario.id} en «${comentario.publication.title}»`,
+          executorRole,
+          deletedAt: new Date(),
+          cascadeDeletion: false,
+        });
+      } catch (error) {
+        this.logger.error(
+          `No se pudo enviar el comprobante de moderación para el comentario ${id}.`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
   }
 
   private async ensurePublicationExists(publicationId: number): Promise<void> {

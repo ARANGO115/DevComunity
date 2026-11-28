@@ -2,12 +2,14 @@ import {
 	BadRequestException,
 	ForbiddenException,
 	Injectable,
+	Logger,
 	NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRole } from '../common/enums/user-role.enum';
 import { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+import { MailService } from '../mail/mail.service';
 import { User } from '../users/entities/user.entity';
 import { CreatePublicacionDto } from './dto/create-publicacion.dto';
 import { UpdatePublicacionDto } from './dto/update-publicacion.dto';
@@ -15,12 +17,18 @@ import { Publicacion } from './entities/publicacion.entity';
 
 @Injectable()
 export class PublicacionesService {
+	private readonly logger = new Logger(PublicacionesService.name);
+
 	constructor(
 		@InjectRepository(Publicacion)
 		private readonly publicacionesRepository: Repository<Publicacion>,
+		private readonly mailService: MailService,
 	) {}
 
-	async create(dto: CreatePublicacionDto, author: AuthenticatedUser): Promise<Publicacion> {
+	async create(
+		dto: CreatePublicacionDto,
+		author: AuthenticatedUser,
+	): Promise<Publicacion> {
 		const publicacion = this.publicacionesRepository.create({
 			title: dto.title,
 			content: dto.content,
@@ -73,12 +81,16 @@ export class PublicacionesService {
 		user: AuthenticatedUser,
 	): Promise<Publicacion> {
 		if (Object.keys(dto).length === 0) {
-			throw new BadRequestException('Debe proporcionar al menos un campo para actualizar.');
+			throw new BadRequestException(
+				'Debe proporcionar al menos un campo para actualizar.',
+			);
 		}
 
 		const publicacion = await this.findOne(id);
 		if (publicacion.author.id !== user.id && user.role !== UserRole.ADMIN) {
-			throw new ForbiddenException('No tienes permiso para editar esta publicación.');
+			throw new ForbiddenException(
+				'No tienes permiso para editar esta publicación.',
+			);
 		}
 
 		Object.assign(publicacion, dto);
@@ -86,15 +98,44 @@ export class PublicacionesService {
 	}
 
 	async remove(id: number, user: AuthenticatedUser): Promise<void> {
-		const publicacion = await this.findOne(id);
-		const canDelete =
-			publicacion.author.id === user.id ||
-			user.role === UserRole.MODERADOR ||
-			user.role === UserRole.ADMIN;
+		const publicacion = await this.publicacionesRepository.findOne({
+			where: { id },
+			relations: { author: true },
+		});
+		if (!publicacion) {
+			throw new NotFoundException('Publicación no encontrada.');
+		}
+
+		const isAuthor = publicacion.author.id === user.id;
+		const executorRole =
+			user.role === UserRole.MODERADOR
+				? UserRole.MODERADOR
+				: user.role === UserRole.ADMIN
+					? UserRole.ADMIN
+					: undefined;
+		const canDelete = isAuthor || executorRole !== undefined;
 		if (!canDelete) {
-			throw new ForbiddenException('No tienes permiso para eliminar esta publicación.');
+			throw new ForbiddenException(
+				'No tienes permiso para eliminar esta publicación.',
+			);
 		}
 
 		await this.publicacionesRepository.remove(publicacion);
+		if (!isAuthor && executorRole !== undefined) {
+			try {
+				await this.mailService.sendModerationNotice(publicacion.author.email, {
+					contentType: 'publicación',
+					reference: publicacion.title,
+					executorRole,
+					deletedAt: new Date(),
+					cascadeDeletion: true,
+				});
+			} catch (error) {
+				this.logger.error(
+					`No se pudo enviar el comprobante de moderación para la publicación ${id}.`,
+					error instanceof Error ? error.stack : String(error),
+				);
+			}
+		}
 	}
 }

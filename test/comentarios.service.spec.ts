@@ -27,7 +27,10 @@ describe("ComentariosService", () => {
     remove: jest.Mock;
   };
   let publicationsRepository: { findOneBy: jest.Mock; findOne: jest.Mock };
-  let mailService: { sendNewCommentNotification: jest.Mock };
+  let mailService: {
+    sendNewCommentNotification: jest.Mock;
+    sendModerationNotice: jest.Mock;
+  };
   const publicationOwner = {
     id: 3,
     name: "Katherine Johnson",
@@ -49,7 +52,7 @@ describe("ComentariosService", () => {
   const comment = {
     id: 10,
     content: "Comentario inicial",
-    publication: { id: 20 },
+    publication: { id: 20, title: "Publicación de referencia" },
     author: {
       id: author.id,
       name: author.name,
@@ -76,6 +79,7 @@ describe("ComentariosService", () => {
     };
     mailService = {
       sendNewCommentNotification: jest.fn().mockResolvedValue(undefined),
+      sendModerationNotice: jest.fn().mockResolvedValue(undefined),
     };
     service = new ComentariosService(
       commentsRepository as unknown as Repository<Comentario>,
@@ -238,6 +242,57 @@ describe("ComentariosService", () => {
 
     await expect(service.remove(10, moderator)).resolves.toBeUndefined();
     expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
+      author.email,
+      expect.objectContaining({
+        contentType: "comentario",
+        reference: "Comentario #10 en «Publicación de referencia»",
+        executorRole: UserRole.MODERADOR,
+        deletedAt: expect.any(Date),
+        cascadeDeletion: false,
+      }),
+    );
+    expect(commentsRepository.remove.mock.invocationCallOrder[0]).toBeLessThan(
+      mailService.sendModerationNotice.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("allows an admin to delete another user’s comment and sends a receipt", async () => {
+    const admin = { ...otherUser, role: UserRole.ADMIN };
+
+    await expect(service.remove(10, admin)).resolves.toBeUndefined();
+    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
+      author.email,
+      expect.objectContaining({ executorRole: UserRole.ADMIN }),
+    );
+  });
+
+  it("does not send a moderation receipt when the comment author deletes it", async () => {
+    await expect(service.remove(10, author)).resolves.toBeUndefined();
+
+    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(mailService.sendModerationNotice).not.toHaveBeenCalled();
+  });
+
+  it("keeps comment deletion successful when SMTP fails", async () => {
+    const moderator = { ...otherUser, role: UserRole.MODERADOR };
+    const smtpError = new Error("SMTP unavailable");
+    mailService.sendModerationNotice.mockRejectedValueOnce(smtpError);
+    const loggerError = jest
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+
+    try {
+      await expect(service.remove(10, moderator)).resolves.toBeUndefined();
+      expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+      expect(loggerError).toHaveBeenCalledWith(
+        expect.stringContaining("comentario 10"),
+        smtpError.stack,
+      );
+    } finally {
+      loggerError.mockRestore();
+    }
   });
 
   it("rejects deletion by another regular user", async () => {

@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { UserRole } from '../src/common/enums/user-role.enum';
 import { AuthenticatedUser } from '../src/common/interfaces/authenticated-user.interface';
+import { MailService } from '../src/mail/mail.service';
 import { Publicacion } from '../src/publicaciones/entities/publicacion.entity';
 import { PublicacionesService } from '../src/publicaciones/publicaciones.service';
 
@@ -29,6 +31,7 @@ describe('PublicacionesService', () => {
     getMany: jest.Mock;
     getOne: jest.Mock;
   };
+  let mailService: { sendModerationNotice: jest.Mock };
 
   const author: AuthenticatedUser = {
     id: 1,
@@ -38,12 +41,15 @@ describe('PublicacionesService', () => {
   };
   const otherUser: AuthenticatedUser = { ...author, id: 2 };
   const admin: AuthenticatedUser = { ...otherUser, role: UserRole.ADMIN };
-  const moderator: AuthenticatedUser = { ...otherUser, role: UserRole.MODERADOR };
+  const moderator: AuthenticatedUser = {
+    ...otherUser,
+    role: UserRole.MODERADOR,
+  };
   const publication = {
     id: 7,
     title: 'Título',
     content: 'Contenido',
-    author: { id: author.id },
+    author: { id: author.id, email: author.email },
   } as Publicacion;
 
   beforeEach(() => {
@@ -65,7 +71,13 @@ describe('PublicacionesService', () => {
       save: jest.fn(async (input) => ({ ...input, id: publication.id })),
       remove: jest.fn().mockResolvedValue(publication),
     };
-    service = new PublicacionesService(repository as unknown as Repository<Publicacion>);
+    mailService = {
+      sendModerationNotice: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new PublicacionesService(
+      repository as unknown as Repository<Publicacion>,
+      mailService as unknown as MailService,
+    );
   });
 
   it('creates a publication using the authenticated user as author', async () => {
@@ -111,7 +123,9 @@ describe('PublicacionesService', () => {
   it('returns 404 when a publication does not exist', async () => {
     queryBuilder.getOne.mockResolvedValue(null);
 
-    await expect(service.findOne(404)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.findOne(404)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('allows the author to edit and permits ADMIN to edit another user publication', async () => {
@@ -128,21 +142,73 @@ describe('PublicacionesService', () => {
     await expect(
       service.update(publication.id, { title: 'No permitido' }, moderator),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.update(publication.id, {}, author)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.update(publication.id, {}, author),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it.each([author, moderator, admin])('allows authorized user %s to delete', async (user) => {
-    await service.remove(publication.id, user);
+  it.each([author, moderator, admin])(
+    'allows authorized user %s to delete',
+    async (user) => {
+      await service.remove(publication.id, user);
+
+      expect(repository.remove).toHaveBeenCalledWith(publication);
+    },
+  );
+
+  it.each([moderator, admin])(
+    'sends a moderation receipt when %s deletes someone else’s publication',
+    async (user) => {
+      await service.remove(publication.id, user);
+
+      expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
+        author.email,
+        expect.objectContaining({
+          contentType: 'publicación',
+          reference: publication.title,
+          executorRole: user.role,
+          deletedAt: expect.any(Date),
+          cascadeDeletion: true,
+        }),
+      );
+      expect(repository.remove.mock.invocationCallOrder[0]).toBeLessThan(
+        mailService.sendModerationNotice.mock.invocationCallOrder[0],
+      );
+    },
+  );
+
+  it('does not send a moderation receipt when the publication author deletes it', async () => {
+    await service.remove(publication.id, author);
 
     expect(repository.remove).toHaveBeenCalledWith(publication);
+    expect(mailService.sendModerationNotice).not.toHaveBeenCalled();
+  });
+
+  it('keeps publication deletion successful when SMTP fails', async () => {
+    const smtpError = new Error('SMTP unavailable');
+    mailService.sendModerationNotice.mockRejectedValueOnce(smtpError);
+    const loggerError = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    try {
+      await expect(
+        service.remove(publication.id, moderator),
+      ).resolves.toBeUndefined();
+      expect(repository.remove).toHaveBeenCalledWith(publication);
+      expect(loggerError).toHaveBeenCalledWith(
+        expect.stringContaining('publicación 7'),
+        smtpError.stack,
+      );
+    } finally {
+      loggerError.mockRestore();
+    }
   });
 
   it('rejects deletion by another regular user', async () => {
-    await expect(service.remove(publication.id, otherUser)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      service.remove(publication.id, otherUser),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(repository.remove).not.toHaveBeenCalled();
   });
 });

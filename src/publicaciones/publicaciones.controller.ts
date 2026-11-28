@@ -17,7 +17,6 @@ import {
 	ApiBadRequestResponse,
 	ApiCreatedResponse,
 	ApiForbiddenResponse,
-	ApiNoContentResponse,
 	ApiNotFoundResponse,
 	ApiOkResponse,
 	ApiOperation,
@@ -102,13 +101,13 @@ export class PublicacionesController {
 
 	@Delete(':id')
 	@UseGuards(JwtAuthGuard)
-	@HttpCode(HttpStatus.NO_CONTENT)
+	@HttpCode(HttpStatus.OK)
 	@ApiBearerAuth()
 	@ApiOperation({
 		summary: 'Eliminar una publicación propia o como MODERADOR/ADMIN',
 	})
 	@ApiParam({ name: 'id', type: Number, example: 1 })
-	@ApiNoContentResponse({ description: 'Publicación eliminada' })
+	@ApiOkResponse({ description: 'Publicación eliminada' })
 	@ApiBadRequestResponse({
 		description: 'El identificador debe ser un entero.',
 	})

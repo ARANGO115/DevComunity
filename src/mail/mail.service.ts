@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import * as nodemailer from "nodemailer";
+import {
+  ModerationNoticeDetails,
+  moderationNoticeTemplate,
+} from "./templates/moderation-notice.template";
 import { newCommentTemplate } from "./templates/new-comment.template";
 
 @Injectable()
@@ -33,6 +37,18 @@ export class MailService {
       to,
       subject: "Nuevo comentario en tu publicación",
       html: newCommentTemplate(postTitle, commenterName, excerpt),
+    });
+  }
+
+  async sendModerationNotice(
+    to: string,
+    details: ModerationNoticeDetails,
+  ): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.from,
+      to,
+      subject: "Aviso de moderación de contenido - DevCommunity",
+      html: moderationNoticeTemplate(details),
     });
   }
 }
