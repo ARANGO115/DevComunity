@@ -94,14 +94,16 @@ export class ComentariosController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: "Delete a comment owned by the current user or a moderator",
+    summary:
+      "Delete a comment owned by the current user, a moderator, or an admin",
   })
   @ApiParam({ name: "id", type: Number })
   @ApiOkResponse({ description: "Comment deleted." })
   @ApiBadRequestResponse({ description: "The comment ID must be an integer." })
   @ApiNotFoundResponse({ description: "The comment does not exist." })
   @ApiForbiddenResponse({
-    description: "Only the author or a moderator can delete the comment.",
+    description:
+      "Only the author, a moderator, or an admin can delete the comment.",
   })
   @ApiUnauthorizedResponse({ description: "Authentication is required." })
   remove(
