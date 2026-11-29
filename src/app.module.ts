@@ -1,8 +1,11 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerModule } from "@nestjs/throttler";
 import * as Joi from "joi";
 import { AuthModule } from "./auth/auth.module";
 import { ComentariosModule } from "./comentarios/comentarios.module";
+import { RateLimitGuard } from "./common/guards/rate-limit.guard";
 import { DatabaseModule } from "./database/database.module";
 import { MailModule } from "./mail/mail.module";
 import { PublicacionesModule } from "./publicaciones/publicaciones.module";
@@ -12,6 +15,11 @@ import { UsersModule } from "./users/users.module";
 
 @Module({
   imports: [
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 60, blockDuration: 0 }],
+      ipv6SubnetPrefix: 128,
+      errorMessage: "Demasiadas peticiones. Inténtalo de nuevo más tarde.",
+    }),
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: Joi.object({
@@ -45,5 +53,6 @@ import { UsersModule } from "./users/users.module";
     ComentariosModule,
     ReaccionesModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
 })
 export class AppModule {}

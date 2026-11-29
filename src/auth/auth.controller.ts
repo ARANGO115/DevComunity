@@ -6,8 +6,10 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService, LoginResponse, PublicUser } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -47,6 +49,8 @@ export class AuthController {
   }
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas peticiones.' })
   @ApiOperation({ summary: 'Iniciar sesión' })
   @ApiOkResponse({
     description: 'Token JWT y usuario autenticado',

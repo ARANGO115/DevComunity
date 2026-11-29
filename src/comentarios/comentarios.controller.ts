@@ -20,8 +20,10 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";
 import { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
@@ -38,6 +40,8 @@ export class ComentariosController {
   constructor(private readonly comentariosService: ComentariosService) {}
 
   @Post("publications/:publicationId/comments")
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiTooManyRequestsResponse({ description: "Demasiadas peticiones." })
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Create a comment on a publication" })
