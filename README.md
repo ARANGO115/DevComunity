@@ -62,6 +62,12 @@ TypeORM.
 
 ## Seguridad
 
+- Configura `CORS_ORIGINS` en `.env` con los orígenes permitidos separados por
+  comas, por ejemplo `http://localhost:3000,https://ejemplo.com`. La aplicación
+  requiere al menos un origen y compara cada origen exactamente. CORS permite
+  solo los métodos `GET`, `POST`, `PATCH` y `DELETE` y las cabeceras
+  `Authorization` y `Content-Type`. Las solicitudes sin `Origin` no se
+  restringen por CORS; la autenticación y autorización siguen siendo necesarias.
 - Límite por IP y ruta en una ventana de 60 segundos: 60 peticiones por
   defecto, 5 en `POST /auth/login` y 15 en `POST /publications` y
   `POST /publications/:publicationId/comments`. Las peticiones inválidas
