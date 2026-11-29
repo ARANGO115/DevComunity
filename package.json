@@ -12,7 +12,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "test:e2e": "jest --runInBand test/auth-guards.e2e-spec.ts test/publicaciones.e2e-spec.ts",
+    "test:e2e": "jest --runInBand test/auth-guards.e2e-spec.ts test/publicaciones.e2e-spec.ts test/rate-limit.e2e-spec.ts",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts"
   },
@@ -24,6 +24,7 @@
     "@nestjs/passport": "^11.0.0",
     "@nestjs/platform-express": "^11.0.11",
     "@nestjs/swagger": "^11.0.6",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.0",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",

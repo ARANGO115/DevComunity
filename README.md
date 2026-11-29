@@ -62,6 +62,19 @@ TypeORM.
 
 ## Seguridad
 
+- Límite por IP y ruta en una ventana de 60 segundos: 60 peticiones por
+  defecto, 5 en `POST /auth/login` y 15 en `POST /publications` y
+  `POST /publications/:publicationId/comments`. Las peticiones inválidas
+  también cuentan. Al exceder el límite se responde con HTTP 429 y las
+  cabeceras `Retry-After` y `X-RateLimit-Remaining: 0`.
+- Los contadores se guardan en memoria por instancia y se reinician al
+  reiniciar el servidor; en despliegues con varias instancias se necesita
+  almacenamiento compartido. Detrás de un proxy confiable debe configurarse
+  Express para identificar la IP real sin confiar en cabeceras de clientes.
+- Para comprobar el límite en Postman o Insomnia, envía seis solicitudes
+  `POST /auth/login` en menos de 60 segundos desde la misma IP. Las primeras
+  cinco deben procesarse normalmente (por ejemplo, con 401 si las credenciales
+  son inválidas) y la sexta debe devolver 429 y las cabeceras indicadas.
 - No subas `.env` ni secretos.
 - No uses contraseñas reales en documentación.
 - No ejecutes migraciones destructivas sobre bases de datos con información que debas conservar.

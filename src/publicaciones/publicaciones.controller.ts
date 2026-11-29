@@ -22,8 +22,10 @@ import {
 	ApiOperation,
 	ApiParam,
 	ApiTags,
+	ApiTooManyRequestsResponse,
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
@@ -40,6 +42,8 @@ export class PublicacionesController {
 	constructor(private readonly publicacionesService: PublicacionesService) {}
 
 	@Post()
+	@Throttle({ default: { limit: 15, ttl: 60_000 } })
+	@ApiTooManyRequestsResponse({ description: 'Demasiadas peticiones.' })
 	@UseGuards(JwtAuthGuard)
 	@ApiBearerAuth()
 	@ApiOperation({ summary: 'Crear una publicación' })
