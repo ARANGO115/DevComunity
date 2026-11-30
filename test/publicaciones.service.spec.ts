@@ -7,6 +7,7 @@ import {
 import { Repository } from 'typeorm';
 import { UserRole } from '../src/common/enums/user-role.enum';
 import { AuthenticatedUser } from '../src/common/interfaces/authenticated-user.interface';
+import { EventsGateway } from '../src/events/events.gateway';
 import { MailService } from '../src/mail/mail.service';
 import { Publicacion } from '../src/publicaciones/entities/publicacion.entity';
 import { PublicacionesService } from '../src/publicaciones/publicaciones.service';
@@ -32,6 +33,7 @@ describe('PublicacionesService', () => {
     getOne: jest.Mock;
   };
   let mailService: { sendModerationNotice: jest.Mock };
+  let eventsGateway: { emitModerationAlert: jest.Mock };
 
   const author: AuthenticatedUser = {
     id: 1,
@@ -74,9 +76,13 @@ describe('PublicacionesService', () => {
     mailService = {
       sendModerationNotice: jest.fn().mockResolvedValue(undefined),
     };
+    eventsGateway = {
+      emitModerationAlert: jest.fn(),
+    };
     service = new PublicacionesService(
       repository as unknown as Repository<Publicacion>,
       mailService as unknown as MailService,
+      eventsGateway as unknown as EventsGateway,
     );
   });
 

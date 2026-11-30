@@ -8,6 +8,8 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AuthenticatedUser } from "../common/interfaces/authenticated-user.interface";
 import { UserRole } from "../common/enums/user-role.enum";
+import { EventsService } from "../events/events.service";
+import { PUBLICATION_EVENT_TYPES } from "../events/interfaces/publication-updated.interface";
 import { MailService } from "../mail/mail.service";
 import { Publicacion } from "../publicaciones/entities/publicacion.entity";
 import { ComentarioResponseDto } from "./dto/comentario-response.dto";
@@ -25,6 +27,7 @@ export class ComentariosService {
     @InjectRepository(Publicacion)
     private readonly publicacionesRepository: Repository<Publicacion>,
     private readonly mailService: MailService,
+    private readonly eventsService: EventsService,
   ) {}
 
   async create(
@@ -56,7 +59,15 @@ export class ComentariosService {
       }
     }
 
-    return this.toResponse(await this.findCommentOrThrow(savedComentario.id));
+    const response = this.toResponse(
+      await this.findCommentOrThrow(savedComentario.id),
+    );
+    this.eventsService.emitPublicationUpdated(
+      publicationId,
+      PUBLICATION_EVENT_TYPES.COMMENT_CREATED,
+      response,
+    );
+    return response;
   }
 
   async findByPublication(

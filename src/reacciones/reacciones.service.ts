@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
+import { EventsService } from '../events/events.service';
+import { PUBLICATION_EVENT_TYPES } from '../events/interfaces/publication-updated.interface';
 import { Publicacion } from '../publicaciones/entities/publicacion.entity';
 import { Reaccion } from './entities/reaccion.entity';
 
@@ -15,6 +17,7 @@ export class ReaccionesService {
     private readonly reaccionesRepository: Repository<Reaccion>,
     @InjectRepository(Publicacion)
     private readonly publicacionesRepository: Repository<Publicacion>,
+    private readonly eventsService: EventsService,
   ) {}
 
   async create(publicationId: number, userId: number): Promise<Reaccion> {
@@ -31,7 +34,13 @@ export class ReaccionesService {
     });
 
     try {
-      return await this.reaccionesRepository.save(reaccion);
+      const savedReaccion = await this.reaccionesRepository.save(reaccion);
+      this.eventsService.emitPublicationUpdated(
+        publicationId,
+        PUBLICATION_EVENT_TYPES.REACTION_ADDED,
+        savedReaccion,
+      );
+      return savedReaccion;
     } catch (error) {
       if (error instanceof QueryFailedError && this.isUniqueViolation(error)) {
         throw new ConflictException(
@@ -50,6 +59,12 @@ export class ReaccionesService {
     if (!result.affected) {
       throw new NotFoundException('El usuario no indicó que le gusta esta publicación.');
     }
+
+    this.eventsService.emitPublicationUpdated(
+      publicationId,
+      PUBLICATION_EVENT_TYPES.REACTION_REMOVED,
+      { publicationId, userId },
+    );
   }
 
   async count(publicationId: number): Promise<{ publicationId: number; count: number }> {
