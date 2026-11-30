@@ -7,6 +7,7 @@ import { AuthModule } from "./auth/auth.module";
 import { ComentariosModule } from "./comentarios/comentarios.module";
 import { RateLimitGuard } from "./common/guards/rate-limit.guard";
 import { DatabaseModule } from "./database/database.module";
+import { EventsModule } from "./events/events.module";
 import { MailModule } from "./mail/mail.module";
 import { PublicacionesModule } from "./publicaciones/publicaciones.module";
 import { ReaccionesModule } from "./reacciones/reacciones.module";
@@ -45,6 +46,7 @@ import { UsersModule } from "./users/users.module";
       }),
     }),
     DatabaseModule,
+    EventsModule,
     MailModule,
     UsersModule,
     RolesModule,
