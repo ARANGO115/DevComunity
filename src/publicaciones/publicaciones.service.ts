@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRole } from '../common/enums/user-role.enum';
 import { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+import { EventsGateway } from '../events/events.gateway';
 import { MailService } from '../mail/mail.service';
 import { User } from '../users/entities/user.entity';
 import { CreatePublicacionDto } from './dto/create-publicacion.dto';
@@ -23,6 +24,7 @@ export class PublicacionesService {
 		@InjectRepository(Publicacion)
 		private readonly publicacionesRepository: Repository<Publicacion>,
 		private readonly mailService: MailService,
+		private readonly eventsGateway: EventsGateway,
 	) {}
 
 	async create(
@@ -136,6 +138,14 @@ export class PublicacionesService {
 					error instanceof Error ? error.stack : String(error),
 				);
 			}
+
+			this.eventsGateway.emitModerationAlert(publicacion.author.id, {
+				entityType: 'publication',
+				entityId: id,
+				action: 'DELETED',
+				moderatedByRole: executorRole,
+				timestamp: new Date().toISOString(),
+			});
 		}
 	}
 }
