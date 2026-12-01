@@ -15,6 +15,8 @@ import { CreateComentarioDto } from "../src/comentarios/dto/create-comentario.dt
 import { UpdateComentarioDto } from "../src/comentarios/dto/update-comentario.dto";
 import { Comentario } from "../src/comentarios/entities/comentario.entity";
 import { ComentariosService } from "../src/comentarios/comentarios.service";
+import { EventsService } from "../src/events/events.service";
+import { PUBLICATION_EVENT_TYPES } from "../src/events/interfaces/publication-updated.interface";
 import { MailService } from "../src/mail/mail.service";
 
 describe("ComentariosService", () => {
@@ -31,6 +33,7 @@ describe("ComentariosService", () => {
     sendNewCommentNotification: jest.Mock;
     sendModerationNotice: jest.Mock;
   };
+  let eventsService: { emitPublicationUpdated: jest.Mock };
   const publicationOwner = {
     id: 3,
     name: "Katherine Johnson",
@@ -81,10 +84,14 @@ describe("ComentariosService", () => {
       sendNewCommentNotification: jest.fn().mockResolvedValue(undefined),
       sendModerationNotice: jest.fn().mockResolvedValue(undefined),
     };
+    eventsService = {
+      emitPublicationUpdated: jest.fn(),
+    };
     service = new ComentariosService(
       commentsRepository as unknown as Repository<Comentario>,
       publicationsRepository as unknown as Repository<Publicacion>,
       mailService as unknown as MailService,
+      eventsService as unknown as EventsService,
     );
   });
 
@@ -121,6 +128,11 @@ describe("ComentariosService", () => {
     expect(result.author).toEqual({ id: author.id, name: author.name });
     expect(JSON.stringify(result)).not.toContain("passwordHash");
     expect(JSON.stringify(result)).not.toContain(author.email);
+    expect(eventsService.emitPublicationUpdated).toHaveBeenCalledWith(
+      20,
+      PUBLICATION_EVENT_TYPES.COMMENT_CREATED,
+      result,
+    );
   });
 
   it("does not send a notification when the publication author comments", async () => {
@@ -168,6 +180,7 @@ describe("ComentariosService", () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(commentsRepository.save).not.toHaveBeenCalled();
+    expect(eventsService.emitPublicationUpdated).not.toHaveBeenCalled();
   });
 
   it("returns not found when listing comments for a missing publication", async () => {

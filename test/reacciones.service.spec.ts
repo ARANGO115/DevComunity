@@ -3,6 +3,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { QueryFailedError, Repository } from 'typeorm';
+import { EventsService } from '../src/events/events.service';
+import { PUBLICATION_EVENT_TYPES } from '../src/events/interfaces/publication-updated.interface';
 import { Publicacion } from '../src/publicaciones/entities/publicacion.entity';
 import { Reaccion } from '../src/reacciones/entities/reaccion.entity';
 import { ReaccionesService } from '../src/reacciones/reacciones.service';
@@ -16,6 +18,7 @@ describe('ReaccionesService', () => {
     count: jest.Mock;
   };
   let publicacionesRepository: { findOne: jest.Mock };
+  let eventsService: { emitPublicationUpdated: jest.Mock };
 
   beforeEach(() => {
     reaccionesRepository = {
@@ -27,9 +30,13 @@ describe('ReaccionesService', () => {
     publicacionesRepository = {
       findOne: jest.fn(async () => ({ id: 7 })),
     };
+    eventsService = {
+      emitPublicationUpdated: jest.fn(),
+    };
     service = new ReaccionesService(
       reaccionesRepository as unknown as Repository<Reaccion>,
       publicacionesRepository as unknown as Repository<Publicacion>,
+      eventsService as unknown as EventsService,
     );
   });
 
@@ -40,6 +47,7 @@ describe('ReaccionesService', () => {
       NotFoundException,
     );
     expect(reaccionesRepository.save).not.toHaveBeenCalled();
+    expect(eventsService.emitPublicationUpdated).not.toHaveBeenCalled();
   });
 
   it('translates a database duplicate into a conflict', async () => {
@@ -63,6 +71,25 @@ describe('ReaccionesService', () => {
       publication: { id: 7 },
       user: { id: 11 },
     });
+    expect(eventsService.emitPublicationUpdated).toHaveBeenCalledWith(
+      7,
+      PUBLICATION_EVENT_TYPES.REACTION_REMOVED,
+      { publicationId: 7, userId: 11 },
+    );
+  });
+
+  it('emits a reaction added event when the like is saved', async () => {
+    await service.create(7, 11);
+
+    expect(eventsService.emitPublicationUpdated).toHaveBeenCalledWith(
+      7,
+      PUBLICATION_EVENT_TYPES.REACTION_ADDED,
+      expect.objectContaining({
+        id: 1,
+        user: { id: 11 },
+        publication: { id: 7 },
+      }),
+    );
   });
 
   it('returns the total likes after checking the publication', async () => {

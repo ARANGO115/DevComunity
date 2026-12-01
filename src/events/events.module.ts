@@ -1,7 +1,10 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Publicacion } from '../publicaciones/entities/publicacion.entity';
 import { EventsGateway } from './events.gateway';
+import { EventsService } from './events.service';
 
 @Global()
 @Module({
@@ -14,8 +17,9 @@ import { EventsGateway } from './events.gateway';
         secret: config.getOrThrow<string>('JWT_SECRET'),
       }),
     }),
+    TypeOrmModule.forFeature([Publicacion]),
   ],
-  providers: [EventsGateway],
-  exports: [EventsGateway],
+  providers: [EventsGateway, EventsService],
+  exports: [EventsGateway, EventsService],
 })
 export class EventsModule {}
