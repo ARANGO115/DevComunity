@@ -10,6 +10,7 @@ import { AuthenticatedUser } from "../common/interfaces/authenticated-user.inter
 import { UserRole } from "../common/enums/user-role.enum";
 import { EventsService } from "../events/events.service";
 import { PUBLICATION_EVENT_TYPES } from "../events/interfaces/publication-updated.interface";
+import { EventsGateway } from "../events/events.gateway";
 import { MailService } from "../mail/mail.service";
 import { Publicacion } from "../publicaciones/entities/publicacion.entity";
 import { ComentarioResponseDto } from "./dto/comentario-response.dto";
@@ -28,6 +29,7 @@ export class ComentariosService {
     private readonly publicacionesRepository: Repository<Publicacion>,
     private readonly mailService: MailService,
     private readonly eventsService: EventsService,
+    private readonly eventsGateway: EventsGateway,
   ) {}
 
   async create(
@@ -112,12 +114,13 @@ export class ComentariosService {
 
     await this.comentariosRepository.remove(comentario);
     if (!isAuthor && executorRole !== undefined) {
+      const deletedAt = new Date();
       try {
         await this.mailService.sendModerationNotice(comentario.author.email, {
           contentType: "comentario",
           reference: `Comentario #${comentario.id} en «${comentario.publication.title}»`,
           executorRole,
-          deletedAt: new Date(),
+          deletedAt,
           cascadeDeletion: false,
         });
       } catch (error) {
@@ -126,6 +129,14 @@ export class ComentariosService {
           error instanceof Error ? error.stack : String(error),
         );
       }
+
+      this.eventsGateway.emitModerationAlert(comentario.author.id, {
+        entityType: "comment",
+        entityId: comentario.id,
+        action: "DELETED",
+        moderatedByRole: executorRole,
+        timestamp: deletedAt.toISOString(),
+      });
     }
   }
 

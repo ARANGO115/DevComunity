@@ -16,6 +16,7 @@ import { UpdateComentarioDto } from "../src/comentarios/dto/update-comentario.dt
 import { Comentario } from "../src/comentarios/entities/comentario.entity";
 import { ComentariosService } from "../src/comentarios/comentarios.service";
 import { EventsService } from "../src/events/events.service";
+import { EventsGateway } from "../src/events/events.gateway";
 import { PUBLICATION_EVENT_TYPES } from "../src/events/interfaces/publication-updated.interface";
 import { MailService } from "../src/mail/mail.service";
 
@@ -34,6 +35,7 @@ describe("ComentariosService", () => {
     sendModerationNotice: jest.Mock;
   };
   let eventsService: { emitPublicationUpdated: jest.Mock };
+  let eventsGateway: { emitModerationAlert: jest.Mock };
   const publicationOwner = {
     id: 3,
     name: "Katherine Johnson",
@@ -87,11 +89,15 @@ describe("ComentariosService", () => {
     eventsService = {
       emitPublicationUpdated: jest.fn(),
     };
+    eventsGateway = {
+      emitModerationAlert: jest.fn(),
+    };
     service = new ComentariosService(
       commentsRepository as unknown as Repository<Comentario>,
       publicationsRepository as unknown as Repository<Publicacion>,
       mailService as unknown as MailService,
       eventsService as unknown as EventsService,
+      eventsGateway as unknown as EventsGateway,
     );
   });
 
@@ -268,6 +274,18 @@ describe("ComentariosService", () => {
     expect(commentsRepository.remove.mock.invocationCallOrder[0]).toBeLessThan(
       mailService.sendModerationNotice.mock.invocationCallOrder[0],
     );
+    expect(eventsGateway.emitModerationAlert).toHaveBeenCalledWith(
+      author.id,
+      expect.objectContaining({
+        entityType: "comment",
+        entityId: comment.id,
+        action: "DELETED",
+        moderatedByRole: UserRole.MODERADOR,
+        timestamp: expect.any(String),
+      }),
+    );
+    const alert = eventsGateway.emitModerationAlert.mock.calls[0][1];
+    expect(new Date(alert.timestamp).toISOString()).toBe(alert.timestamp);
   });
 
   it("allows an admin to delete another user’s comment and sends a receipt", async () => {
@@ -279,6 +297,16 @@ describe("ComentariosService", () => {
       author.email,
       expect.objectContaining({ executorRole: UserRole.ADMIN }),
     );
+    expect(eventsGateway.emitModerationAlert).toHaveBeenCalledWith(
+      author.id,
+      expect.objectContaining({
+        entityType: "comment",
+        entityId: comment.id,
+        action: "DELETED",
+        moderatedByRole: UserRole.ADMIN,
+        timestamp: expect.any(String),
+      }),
+    );
   });
 
   it("does not send a moderation receipt when the comment author deletes it", async () => {
@@ -286,6 +314,7 @@ describe("ComentariosService", () => {
 
     expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
     expect(mailService.sendModerationNotice).not.toHaveBeenCalled();
+    expect(eventsGateway.emitModerationAlert).not.toHaveBeenCalled();
   });
 
   it("keeps comment deletion successful when SMTP fails", async () => {
@@ -313,6 +342,7 @@ describe("ComentariosService", () => {
       ForbiddenException,
     );
     expect(commentsRepository.remove).not.toHaveBeenCalled();
+    expect(eventsGateway.emitModerationAlert).not.toHaveBeenCalled();
   });
 });
 
