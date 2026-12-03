@@ -27,7 +27,7 @@ describe("ComentariosService", () => {
     save: jest.Mock;
     find: jest.Mock;
     findOne: jest.Mock;
-    remove: jest.Mock;
+    softRemove: jest.Mock;
   };
   let publicationsRepository: { findOneBy: jest.Mock; findOne: jest.Mock };
   let mailService: {
@@ -75,7 +75,7 @@ describe("ComentariosService", () => {
       save: jest.fn().mockImplementation(async (value) => value),
       find: jest.fn().mockResolvedValue([comment]),
       findOne: jest.fn().mockResolvedValue(comment),
-      remove: jest.fn().mockResolvedValue(comment),
+      softRemove: jest.fn().mockResolvedValue(comment),
     };
     publicationsRepository = {
       findOneBy: jest.fn().mockResolvedValue({ id: 20 }),
@@ -294,7 +294,7 @@ describe("ComentariosService", () => {
     const moderator = { ...otherUser, role: UserRole.MODERADOR };
 
     await expect(service.remove(10, moderator)).resolves.toBeUndefined();
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
     expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
       comment.publication.id,
       author.id,
@@ -328,7 +328,7 @@ describe("ComentariosService", () => {
     const admin = { ...otherUser, role: UserRole.ADMIN };
 
     await expect(service.remove(10, admin)).resolves.toBeUndefined();
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
     expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
       comment.publication.id,
       author.id,
@@ -353,7 +353,7 @@ describe("ComentariosService", () => {
   it("does not send a moderation receipt when the comment author deletes it", async () => {
     await expect(service.remove(10, author)).resolves.toBeUndefined();
 
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
     expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
       comment.publication.id,
       author.id,
@@ -378,7 +378,7 @@ describe("ComentariosService", () => {
     try {
       await expect(service.remove(10, moderator)).resolves.toBeUndefined();
       await logged;
-      expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+      expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
       expect(loggerError).toHaveBeenCalledWith(
         expect.stringContaining("comentario 10"),
         smtpError.stack,
@@ -392,7 +392,7 @@ describe("ComentariosService", () => {
     await expect(service.remove(10, otherUser)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
-    expect(commentsRepository.remove).not.toHaveBeenCalled();
+    expect(commentsRepository.softRemove).not.toHaveBeenCalled();
     expect(eventsService.emitPublicationUpdated).not.toHaveBeenCalled();
     expect(eventsService.emitCommentDeleted).not.toHaveBeenCalled();
     expect(eventsGateway.emitModerationAlert).not.toHaveBeenCalled();
@@ -412,7 +412,7 @@ describe("ComentariosService", () => {
       }),
     );
     commentsRepository.findOne.mockResolvedValueOnce(loadedComment);
-    commentsRepository.remove.mockImplementationOnce(async (entity) => {
+    commentsRepository.softRemove.mockImplementationOnce(async (entity) => {
       Object.assign(entity, { id: undefined, publication: undefined });
       return entity;
     });

@@ -120,7 +120,7 @@ export class ComentariosService {
     const authorId = comentario.author.id;
     const authorEmail = comentario.author.email;
 
-    await this.comentariosRepository.remove(comentario);
+    await this.comentariosRepository.softRemove(comentario);
     this.eventsService.emitCommentDeleted(publicationId, authorId, commentId);
     if (!isAuthor && executorRole !== undefined) {
       const deletedAt = new Date();

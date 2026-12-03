@@ -40,6 +40,9 @@ descarta al cerrar esa pestaña.
 - Selecciona una publicación existente o crea una publicación de prueba.
 - Los comentarios nuevos y eliminados se sincronizan automáticamente en
   `publication:updated`; no hace falta actualizar la página.
+- Al eliminar un comentario, este queda archivado en MySQL con su contenido y
+  `deletedAt`; no aparece en las consultas normales. El borrado de la publicación
+  sigue eliminando sus comentarios en cascada.
 - El autor y los roles `MODERADOR`/`ADMIN` ven la acción de eliminar; el servidor
   sigue validando los permisos y rechaza intentos no autorizados.
 - Los moderadores y administradores pueden suscribirse a `moderation:alert`.
@@ -87,9 +90,11 @@ token emitido por autenticación.
 Cada integrante debe trabajar sobre una copia actualizada del repositorio y respetar el contrato compartido.
 
 La migración `CreatePublicationsCommentsAndReactions` crea las tablas
-compartidas de publicaciones, comentarios y likes/reacciones. Debe ejecutarse
-después de `CreateUsersAndRoles`, sin activar la sincronización destructiva de
-TypeORM.
+compartidas de publicaciones, comentarios y likes/reacciones. La migración
+`AddCommentSoftDeletion` agrega el archivado lógico de comentarios. Deben
+ejecutarse después de `CreateUsersAndRoles`, sin activar la sincronización
+destructiva de TypeORM. Aplica las migraciones pendientes con
+`npm run migration:run`.
 
 ## Seguridad
 
