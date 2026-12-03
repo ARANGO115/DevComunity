@@ -45,22 +45,6 @@ export class ComentariosService {
       author: { id: author.id },
     });
     const savedComentario = await this.comentariosRepository.save(comentario);
-    if (publicacion.author.id !== author.id) {
-      try {
-        await this.mailService.sendNewCommentNotification(
-          publicacion.author.email,
-          publicacion.title,
-          author.name,
-          dto.content.slice(0, 200),
-        );
-      } catch (error) {
-        this.logger.error(
-          `No se pudo enviar la notificación de comentario para la publicación ${publicationId}.`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
-    }
-
     const response = this.toResponse(
       await this.findCommentOrThrow(savedComentario.id),
     );
@@ -69,6 +53,23 @@ export class ComentariosService {
       PUBLICATION_EVENT_TYPES.COMMENT_CREATED,
       response,
     );
+
+    if (publicacion.author.id !== author.id) {
+      void this.mailService
+        .sendNewCommentNotification(
+          publicacion.author.email,
+          publicacion.title,
+          author.name,
+          dto.content.slice(0, 200),
+        )
+        .catch((error: unknown) => {
+          this.logger.error(
+            `No se pudo enviar la notificación de comentario para la publicación ${publicationId}.`,
+            error instanceof Error ? error.stack : String(error),
+          );
+        });
+    }
+
     return response;
   }
 
@@ -112,31 +113,39 @@ export class ComentariosService {
       );
     }
 
+    const commentId = comentario.id;
+    const publicationId = comentario.publication.id;
+    const publicationTitle =
+      comentario.publication.title?.trim() || `Publicación #${publicationId}`;
+    const authorId = comentario.author.id;
+    const authorEmail = comentario.author.email;
+
     await this.comentariosRepository.remove(comentario);
+    this.eventsService.emitCommentDeleted(publicationId, authorId, commentId);
     if (!isAuthor && executorRole !== undefined) {
       const deletedAt = new Date();
-      try {
-        await this.mailService.sendModerationNotice(comentario.author.email, {
-          contentType: "comentario",
-          reference: `Comentario #${comentario.id} en «${comentario.publication.title}»`,
-          executorRole,
-          deletedAt,
-          cascadeDeletion: false,
-        });
-      } catch (error) {
-        this.logger.error(
-          `No se pudo enviar el comprobante de moderación para el comentario ${id}.`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
-
-      this.eventsGateway.emitModerationAlert(comentario.author.id, {
+      this.eventsGateway.emitModerationAlert(authorId, {
         entityType: "comment",
-        entityId: comentario.id,
+        entityId: commentId,
         action: "DELETED",
         moderatedByRole: executorRole,
         timestamp: deletedAt.toISOString(),
       });
+
+      void this.mailService
+        .sendModerationNotice(authorEmail, {
+          contentType: "comentario",
+          reference: `Comentario #${commentId} en «${publicationTitle}»`,
+          executorRole,
+          deletedAt,
+          cascadeDeletion: false,
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `No se pudo enviar el comprobante de moderación para el comentario ${commentId}.`,
+            error instanceof Error ? error.stack : String(error),
+          );
+        });
     }
   }
 

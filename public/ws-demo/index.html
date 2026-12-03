@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevCommunity · comentarios en vivo</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/ws-demo/">DevCommunity</a>
+      <div class="topbar-right">
+        <span id="connection" class="connection">Desconectado</span>
+        <span id="identity" class="identity"></span>
+        <button id="logout" class="text-button hidden" type="button">
+          Salir
+        </button>
+      </div>
+    </header>
+
+    <main class="page">
+      <div
+        id="notice"
+        class="notice hidden"
+        role="status"
+        aria-live="polite"
+      ></div>
+
+      <section id="login-card" class="card login-card">
+        <h1>Comentarios en tiempo real</h1>
+        <p class="muted">
+          Inicia sesión en dos pestañas con cuentas distintas para probar el
+          feed y los permisos.
+        </p>
+        <form id="login-form" class="stack">
+          <label>
+            Correo
+            <input id="email" type="email" autocomplete="username" required />
+          </label>
+          <label>
+            Contraseña
+            <input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <button type="submit">Iniciar sesión</button>
+        </form>
+        <details class="server-settings">
+          <summary>API en otro host o detrás de Apache</summary>
+          <label>
+            URL base de la API
+            <input id="api-url" type="url" required />
+          </label>
+          <small>
+            Si Apache hace proxy de la API y Socket.IO, deja el mismo origen. Si
+            no, escribe aquí la URL del backend y permite el origen del frontend
+            en CORS.
+          </small>
+        </details>
+        <p class="hint">
+          El registro público crea usuarios <strong>USUARIO</strong>. Para
+          probar moderación, usa una cuenta de prueba
+          <strong>MODERADOR</strong> o <strong>ADMIN</strong>. El token solo se
+          guarda en la sesión privada de esta pestaña.
+        </p>
+      </section>
+
+      <section id="feed" class="hidden">
+        <div class="feed-tools">
+          <label for="publication-select">Publicación</label>
+          <select id="publication-select"></select>
+          <details class="new-post">
+            <summary>Nueva publicación</summary>
+            <form id="publication-form" class="stack">
+              <label>
+                Título
+                <input
+                  id="post-title"
+                  maxlength="255"
+                  value="Probando comentarios en vivo"
+                  required
+                />
+              </label>
+              <label>
+                Texto
+                <textarea id="post-content" maxlength="16000" required>
+Una publicación sencilla para probar Socket.IO.</textarea>
+              </label>
+              <button type="submit">Publicar</button>
+            </form>
+          </details>
+        </div>
+
+        <p id="no-publications" class="empty hidden">
+          Todavía no hay publicaciones. Crea una de prueba para comenzar.
+        </p>
+
+        <article id="post-card" class="card post hidden">
+          <div class="post-author">
+            <div id="post-avatar" class="avatar" aria-hidden="true">D</div>
+            <div>
+              <strong id="post-author"></strong>
+              <span class="muted small">Publicación de la comunidad</span>
+            </div>
+          </div>
+          <h1 id="post-title-display" class="post-title"></h1>
+          <p id="post-content-display" class="post-content"></p>
+
+          <div class="comment-heading">
+            <strong>Comentarios</strong>
+            <span id="comment-count" class="muted">0</span>
+            <span class="live-label">En vivo</span>
+          </div>
+          <p class="permission-hint">
+            Puedes eliminar tus comentarios. Moderadores y administradores
+            también pueden eliminar comentarios ajenos.
+          </p>
+          <ul id="comments" class="comments"></ul>
+
+          <form id="comment-form" class="comment-form">
+            <div id="my-avatar" class="avatar small-avatar" aria-hidden="true">
+              U
+            </div>
+            <textarea
+              id="comment-content"
+              maxlength="2000"
+              placeholder="Escribe un comentario…"
+              required
+            ></textarea>
+            <button type="submit">Enviar</button>
+          </form>
+        </article>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>

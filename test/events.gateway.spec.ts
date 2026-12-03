@@ -70,6 +70,7 @@ describe("EventsGateway publication rooms", () => {
     expect(jwtService.verifyAsync).toHaveBeenCalledWith("valid-token");
     expect(client.data.user).toEqual({ id: 5, role: UserRole.USUARIO });
     expect(client.join).toHaveBeenCalledWith("user:5");
+    expect(client.emit).toHaveBeenCalledWith("socket:ready", { userId: 5 });
   });
 
   it.each([UserRole.MODERADOR, UserRole.ADMIN])(
@@ -198,6 +199,25 @@ describe("EventsService publication updates", () => {
     expect(to).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("publication:updated", {
       eventType: "COMMENT_CREATED",
+      publicationId: 5,
+      payload: { id: 10 },
+    });
+  });
+
+  it("emits comment deletions to the publication and author rooms", () => {
+    const emit = jest.fn();
+    const roomEmitter = { to: jest.fn(), emit };
+    roomEmitter.to.mockReturnValue(roomEmitter);
+    const server = { to: jest.fn().mockReturnValue(roomEmitter) };
+    const service = new EventsService();
+    service.setServer(server as never);
+
+    service.emitCommentDeleted(5, 3, 10);
+
+    expect(server.to).toHaveBeenCalledWith("publication:5");
+    expect(roomEmitter.to).toHaveBeenCalledWith("user:3");
+    expect(emit).toHaveBeenCalledWith("publication:updated", {
+      eventType: "COMMENT_DELETED",
       publicationId: 5,
       payload: { id: 10 },
     });

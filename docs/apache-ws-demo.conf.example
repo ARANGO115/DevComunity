@@ -1,0 +1,35 @@
+# Apache 2.4.47+ local example.
+# Enable mod_alias, mod_proxy, mod_proxy_http, and mod_proxy_wstunnel.
+# Replace C:/DevCommunity and port 3000 with the actual project path and PORT.
+# Set CORS_ORIGINS in NestJS to the browser origin (e.g. http://devcommunity.local).
+# For local testing, map 127.0.0.1 devcommunity.local in the system hosts file.
+
+<VirtualHost *:80>
+    ServerName devcommunity.local
+
+    Alias /ws-demo/ "C:/DevCommunity/public/ws-demo/"
+    <Directory "C:/DevCommunity/public/ws-demo/">
+        Options -Indexes
+        AllowOverride None
+        Require all granted
+        DirectoryIndex index.html
+    </Directory>
+
+    ProxyRequests Off
+    ProxyPreserveHost On
+
+    ProxyPass /socket.io/ http://127.0.0.1:3000/socket.io/ upgrade=websocket
+    ProxyPassReverse /socket.io/ http://127.0.0.1:3000/socket.io/
+
+    ProxyPass /auth http://127.0.0.1:3000/auth
+    ProxyPassReverse /auth http://127.0.0.1:3000/auth
+
+    ProxyPass /publications http://127.0.0.1:3000/publications
+    ProxyPassReverse /publications http://127.0.0.1:3000/publications
+
+    ProxyPass /comments http://127.0.0.1:3000/comments
+    ProxyPassReverse /comments http://127.0.0.1:3000/comments
+
+    ProxyPass /api/docs http://127.0.0.1:3000/api/docs
+    ProxyPassReverse /api/docs http://127.0.0.1:3000/api/docs
+</VirtualHost>

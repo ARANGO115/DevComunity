@@ -6,24 +6,24 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
-} from '@nestjs/websockets';
-import { JwtService } from '@nestjs/jwt';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Server, Socket } from 'socket.io';
-import { UserRole } from '../common/enums/user-role.enum';
-import { Publicacion } from '../publicaciones/entities/publicacion.entity';
-import { EventsService } from './events.service';
-import { ModerationAlertPayload } from './interfaces/moderation-alert.interface';
+} from "@nestjs/websockets";
+import { JwtService } from "@nestjs/jwt";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { Server, Socket } from "socket.io";
+import { UserRole } from "../common/enums/user-role.enum";
+import { Publicacion } from "../publicaciones/entities/publicacion.entity";
+import { EventsService } from "./events.service";
+import { ModerationAlertPayload } from "./interfaces/moderation-alert.interface";
 
 interface SocketUser {
   id: number;
   role: UserRole;
 }
 
-const INVALID_PUBLICATION_MESSAGE = 'Publicación inválida o no encontrada';
+const INVALID_PUBLICATION_MESSAGE = "Publicación inválida o no encontrada";
 
-@WebSocketGateway({ cors: { origin: '*' } })
+@WebSocketGateway({ cors: { origin: "*" } })
 export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
   @WebSocketServer()
   server: Server;
@@ -45,12 +45,12 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
       const headerAuth = client.handshake.headers?.authorization;
       const token =
         authToken ??
-        (typeof headerAuth === 'string' && headerAuth.startsWith('Bearer ')
+        (typeof headerAuth === "string" && headerAuth.startsWith("Bearer ")
           ? headerAuth.slice(7)
           : undefined);
 
       if (!token) {
-        client.emit('exception', { status: 'error', message: 'Unauthorized' });
+        client.emit("exception", { status: "error", message: "Unauthorized" });
         client.disconnect();
         return;
       }
@@ -63,7 +63,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
 
       const userId = Number(payload.sub ?? payload.id);
       if (!Number.isFinite(userId)) {
-        client.emit('exception', { status: 'error', message: 'Unauthorized' });
+        client.emit("exception", { status: "error", message: "Unauthorized" });
         client.disconnect();
         return;
       }
@@ -74,69 +74,70 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
       } satisfies SocketUser;
 
       await client.join(`user:${userId}`);
+      client.emit("socket:ready", { userId });
     } catch {
-      client.emit('exception', { status: 'error', message: 'Unauthorized' });
+      client.emit("exception", { status: "error", message: "Unauthorized" });
       client.disconnect();
     }
   }
 
-  @SubscribeMessage('join:moderators')
+  @SubscribeMessage("join:moderators")
   async handleJoinModerators(@ConnectedSocket() client: Socket) {
     const user = client.data.user as SocketUser | undefined;
     const isAllowed =
       user?.role === UserRole.MODERADOR || user?.role === UserRole.ADMIN;
 
     if (!isAllowed) {
-      client.emit('exception', {
-        status: 'error',
-        message: 'Forbidden',
+      client.emit("exception", {
+        status: "error",
+        message: "Forbidden",
       });
       return;
     }
 
-    await client.join('role:moderators');
-    return { status: 'ok', room: 'role:moderators' };
+    await client.join("role:moderators");
+    return { status: "ok", room: "role:moderators" };
   }
 
-  @SubscribeMessage('joinPublication')
+  @SubscribeMessage("joinPublication")
   async handleJoinPublication(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: unknown,
   ) {
     const validation = await this.validatePublicationAccess(client, data);
-    if ('error' in validation) {
+    if ("error" in validation) {
       return validation.error;
     }
 
     const room = `publication:${validation.publicationId}`;
     await client.join(room);
-    return { status: 'ok', room };
+    return { status: "ok", room };
   }
 
-  @SubscribeMessage('leavePublication')
+  @SubscribeMessage("leavePublication")
   async handleLeavePublication(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: unknown,
   ) {
     const validation = await this.validatePublicationAccess(client, data);
-    if ('error' in validation) {
+    if ("error" in validation) {
       return validation.error;
     }
 
     const room = `publication:${validation.publicationId}`;
     await client.leave(room);
-    return { status: 'ok', room };
+    return { status: "ok", room };
   }
 
   private async validatePublicationAccess(
     client: Socket,
     data: unknown,
   ): Promise<
-    { publicationId: number } | { error: { status: 'error'; message: string } }
+    { publicationId: number } | { error: { status: "error"; message: string } }
   > {
     const user = client.data.user as SocketUser | undefined;
     if (!user) {
-      return { error: this.emitError(client, 'Unauthorized') };
+      return { error: this.emitError(client, "Unauthorized") };
     }
 
     const publicationId = this.extractPublicationId(data);
@@ -160,15 +161,15 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
 
   private extractPublicationId(data: unknown): number | null {
     const value =
-      typeof data === 'object' && data !== null && 'publicationId' in data
+      typeof data === "object" && data !== null && "publicationId" in data
         ? (data as { publicationId?: unknown }).publicationId
         : data;
 
-    if (typeof value === 'number') {
+    if (typeof value === "number") {
       return Number.isSafeInteger(value) && value > 0 ? value : null;
     }
 
-    if (typeof value === 'string' && /^[1-9]\d*$/.test(value.trim())) {
+    if (typeof value === "string" && /^[1-9]\d*$/.test(value.trim())) {
       const parsed = Number(value.trim());
       return Number.isSafeInteger(parsed) ? parsed : null;
     }
@@ -179,16 +180,16 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayInit {
   private emitError(
     client: Socket,
     message: string,
-  ): { status: 'error'; message: string } {
-    const error = { status: 'error' as const, message };
-    client.emit('exception', error);
+  ): { status: "error"; message: string } {
+    const error = { status: "error" as const, message };
+    client.emit("exception", error);
     return error;
   }
 
   emitModerationAlert(authorId: number, payload: ModerationAlertPayload): void {
     this.server
       .to(`user:${authorId}`)
-      .to('role:moderators')
-      .emit('moderation:alert', payload);
+      .to("role:moderators")
+      .emit("moderation:alert", payload);
   }
 }

@@ -29,11 +29,42 @@ API REST tipo foro para publicaciones, comentarios y likes, desarrollada con Nes
 
 Consulta `package.json` antes de usar comandos si los scripts del repositorio tienen otros nombres.
 
+## Laboratorio local de Socket.IO
+
+Con la API en ejecución, abre `http://localhost:<PORT>/ws-demo/` (usa el puerto
+configurado en `.env`; normalmente es `3000`). Inicia sesión con cuentas de
+prueba en dos pestañas para observar la sincronización en vivo. La sesión se
+conserva en `sessionStorage` por pestaña: sobrevive a una recarga, pero se
+descarta al cerrar esa pestaña.
+
+- Selecciona una publicación existente o crea una publicación de prueba.
+- Los comentarios nuevos y eliminados se sincronizan automáticamente en
+  `publication:updated`; no hace falta actualizar la página.
+- El autor y los roles `MODERADOR`/`ADMIN` ven la acción de eliminar; el servidor
+  sigue validando los permisos y rechaza intentos no autorizados.
+- Los moderadores y administradores pueden suscribirse a `moderation:alert`.
+- Para Apache, usa el mismo origen para la interfaz, la API y `/socket.io/`
+  mediante proxy inverso. Consulta [apache-ws-demo.conf.example](./docs/apache-ws-demo.conf.example).
+  Si el frontend y la API tienen orígenes distintos, configura la URL de API en
+  el formulario y permite el origen del frontend en `CORS_ORIGINS`.
+
+El registro público crea usuarios `USUARIO`; para probar moderación utiliza una
+cuenta de moderador o administrador de prueba ya configurada. No uses cuentas ni
+contraseñas reales en una demo.
+
+En Apache, el proxy inverso debe dirigir `/auth`, `/publications`, `/comments`
+y `/socket.io/` a NestJS, conservando las actualizaciones WebSocket. En `.env`,
+`CORS_ORIGINS` debe incluir el origen exacto del navegador incluso si el proxy
+mantiene la interfaz y la API bajo el mismo host. El formulario del laboratorio
+permite indicar una URL de API distinta cuando no se usa proxy.
+El ejemplo [apache-ws-demo.conf.example](./docs/apache-ws-demo.conf.example)
+requiere reemplazar la ruta y el puerto, habilitar los módulos indicados y
+configurar el nombre local en el archivo `hosts` o usar un dominio real.
+
 ## Documentación de la API
 
-Swagger debe habilitarse en el código de NestJS. Cuando esté configurado, consulta la ruta que defina `src/main.ts` (por ejemplo, `/api` o `/api-docs`). No se asume una ruta hasta verificarla en el código.
-
-La documentación está disponible en `/docs`. Los endpoints de likes son:
+Swagger está disponible en `/api/docs`, según la configuración de `src/main.ts`.
+Los endpoints de likes son:
 `POST /publications/:publicationId/likes`, `DELETE
 /publications/:publicationId/likes` y `GET
 /publications/:publicationId/likes/count`. Las escrituras requieren un bearer
