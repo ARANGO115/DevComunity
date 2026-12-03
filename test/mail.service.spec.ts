@@ -73,7 +73,7 @@ describe("MailService", () => {
     expect(message.html).toContain("ADMIN");
     expect(message.html).toContain("2026-11-28T19:00:00.000Z UTC");
     expect(message.html).toContain("se eliminaron en cascada");
-    expect(message.html).toContain("border-top: 5px solid");
+    expect(message.html).toContain("background-color: #4f46e5");
     expect(message).not.toHaveProperty("text");
   });
 });

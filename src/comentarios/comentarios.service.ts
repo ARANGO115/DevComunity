@@ -10,6 +10,7 @@ import { AuthenticatedUser } from "../common/interfaces/authenticated-user.inter
 import { UserRole } from "../common/enums/user-role.enum";
 import { EventsService } from "../events/events.service";
 import { PUBLICATION_EVENT_TYPES } from "../events/interfaces/publication-updated.interface";
+import { EventsGateway } from "../events/events.gateway";
 import { MailService } from "../mail/mail.service";
 import { Publicacion } from "../publicaciones/entities/publicacion.entity";
 import { ComentarioResponseDto } from "./dto/comentario-response.dto";
@@ -28,6 +29,7 @@ export class ComentariosService {
     private readonly publicacionesRepository: Repository<Publicacion>,
     private readonly mailService: MailService,
     private readonly eventsService: EventsService,
+    private readonly eventsGateway: EventsGateway,
   ) {}
 
   async create(
@@ -43,22 +45,6 @@ export class ComentariosService {
       author: { id: author.id },
     });
     const savedComentario = await this.comentariosRepository.save(comentario);
-    if (publicacion.author.id !== author.id) {
-      try {
-        await this.mailService.sendNewCommentNotification(
-          publicacion.author.email,
-          publicacion.title,
-          author.name,
-          dto.content.slice(0, 200),
-        );
-      } catch (error) {
-        this.logger.error(
-          `No se pudo enviar la notificación de comentario para la publicación ${publicationId}.`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
-    }
-
     const response = this.toResponse(
       await this.findCommentOrThrow(savedComentario.id),
     );
@@ -67,6 +53,23 @@ export class ComentariosService {
       PUBLICATION_EVENT_TYPES.COMMENT_CREATED,
       response,
     );
+
+    if (publicacion.author.id !== author.id) {
+      void this.mailService
+        .sendNewCommentNotification(
+          publicacion.author.email,
+          publicacion.title,
+          author.name,
+          dto.content.slice(0, 200),
+        )
+        .catch((error: unknown) => {
+          this.logger.error(
+            `No se pudo enviar la notificación de comentario para la publicación ${publicationId}.`,
+            error instanceof Error ? error.stack : String(error),
+          );
+        });
+    }
+
     return response;
   }
 
@@ -110,22 +113,39 @@ export class ComentariosService {
       );
     }
 
-    await this.comentariosRepository.remove(comentario);
+    const commentId = comentario.id;
+    const publicationId = comentario.publication.id;
+    const publicationTitle =
+      comentario.publication.title?.trim() || `Publicación #${publicationId}`;
+    const authorId = comentario.author.id;
+    const authorEmail = comentario.author.email;
+
+    await this.comentariosRepository.softRemove(comentario);
+    this.eventsService.emitCommentDeleted(publicationId, authorId, commentId);
     if (!isAuthor && executorRole !== undefined) {
-      try {
-        await this.mailService.sendModerationNotice(comentario.author.email, {
+      const deletedAt = new Date();
+      this.eventsGateway.emitModerationAlert(authorId, {
+        entityType: "comment",
+        entityId: commentId,
+        action: "DELETED",
+        moderatedByRole: executorRole,
+        timestamp: deletedAt.toISOString(),
+      });
+
+      void this.mailService
+        .sendModerationNotice(authorEmail, {
           contentType: "comentario",
-          reference: `Comentario #${comentario.id} en «${comentario.publication.title}»`,
+          reference: `Comentario #${commentId} en «${publicationTitle}»`,
           executorRole,
-          deletedAt: new Date(),
+          deletedAt,
           cascadeDeletion: false,
+        })
+        .catch((error: unknown) => {
+          this.logger.error(
+            `No se pudo enviar el comprobante de moderación para el comentario ${commentId}.`,
+            error instanceof Error ? error.stack : String(error),
+          );
         });
-      } catch (error) {
-        this.logger.error(
-          `No se pudo enviar el comprobante de moderación para el comentario ${id}.`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
     }
   }
 

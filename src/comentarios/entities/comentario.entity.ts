@@ -1,6 +1,7 @@
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   JoinColumn,
   ManyToOne,
@@ -19,6 +20,9 @@ export class Comentario {
 
   @CreateDateColumn({ type: "timestamp" })
   createdAt: Date;
+
+  @DeleteDateColumn({ type: "timestamp", nullable: true })
+  deletedAt: Date | null;
 
   @ManyToOne(() => User, (user) => user.comments, {
     nullable: false,

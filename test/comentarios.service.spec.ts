@@ -16,6 +16,7 @@ import { UpdateComentarioDto } from "../src/comentarios/dto/update-comentario.dt
 import { Comentario } from "../src/comentarios/entities/comentario.entity";
 import { ComentariosService } from "../src/comentarios/comentarios.service";
 import { EventsService } from "../src/events/events.service";
+import { EventsGateway } from "../src/events/events.gateway";
 import { PUBLICATION_EVENT_TYPES } from "../src/events/interfaces/publication-updated.interface";
 import { MailService } from "../src/mail/mail.service";
 
@@ -26,14 +27,18 @@ describe("ComentariosService", () => {
     save: jest.Mock;
     find: jest.Mock;
     findOne: jest.Mock;
-    remove: jest.Mock;
+    softRemove: jest.Mock;
   };
   let publicationsRepository: { findOneBy: jest.Mock; findOne: jest.Mock };
   let mailService: {
     sendNewCommentNotification: jest.Mock;
     sendModerationNotice: jest.Mock;
   };
-  let eventsService: { emitPublicationUpdated: jest.Mock };
+  let eventsService: {
+    emitPublicationUpdated: jest.Mock;
+    emitCommentDeleted: jest.Mock;
+  };
+  let eventsGateway: { emitModerationAlert: jest.Mock };
   const publicationOwner = {
     id: 3,
     name: "Katherine Johnson",
@@ -70,7 +75,7 @@ describe("ComentariosService", () => {
       save: jest.fn().mockImplementation(async (value) => value),
       find: jest.fn().mockResolvedValue([comment]),
       findOne: jest.fn().mockResolvedValue(comment),
-      remove: jest.fn().mockResolvedValue(comment),
+      softRemove: jest.fn().mockResolvedValue(comment),
     };
     publicationsRepository = {
       findOneBy: jest.fn().mockResolvedValue({ id: 20 }),
@@ -86,12 +91,17 @@ describe("ComentariosService", () => {
     };
     eventsService = {
       emitPublicationUpdated: jest.fn(),
+      emitCommentDeleted: jest.fn(),
+    };
+    eventsGateway = {
+      emitModerationAlert: jest.fn(),
     };
     service = new ComentariosService(
       commentsRepository as unknown as Repository<Comentario>,
       publicationsRepository as unknown as Repository<Publicacion>,
       mailService as unknown as MailService,
       eventsService as unknown as EventsService,
+      eventsGateway as unknown as EventsGateway,
     );
   });
 
@@ -133,6 +143,11 @@ describe("ComentariosService", () => {
       PUBLICATION_EVENT_TYPES.COMMENT_CREATED,
       result,
     );
+    expect(
+      eventsService.emitPublicationUpdated.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      mailService.sendNewCommentNotification.mock.invocationCallOrder[0],
+    );
   });
 
   it("does not send a notification when the publication author comments", async () => {
@@ -146,12 +161,36 @@ describe("ComentariosService", () => {
     expect(mailService.sendNewCommentNotification).not.toHaveBeenCalled();
   });
 
+  it("returns the created comment without waiting for the notification email", async () => {
+    let finishEmail!: () => void;
+    mailService.sendNewCommentNotification.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishEmail = resolve;
+      }),
+    );
+
+    await expect(
+      service.create(
+        20,
+        { content: "Comentario inmediato" } as CreateComentarioDto,
+        author,
+      ),
+    ).resolves.toEqual(expect.objectContaining({ content: comment.content }));
+
+    expect(mailService.sendNewCommentNotification).toHaveBeenCalled();
+    finishEmail();
+  });
+
   it("logs SMTP failures without failing comment creation", async () => {
     const smtpError = new Error("SMTP unavailable");
     mailService.sendNewCommentNotification.mockRejectedValueOnce(smtpError);
+    let resolveLogged!: () => void;
+    const logged = new Promise<void>((resolve) => {
+      resolveLogged = resolve;
+    });
     const loggerError = jest
       .spyOn(Logger.prototype, "error")
-      .mockImplementation(() => undefined);
+      .mockImplementation(() => resolveLogged());
 
     await expect(
       service.create(
@@ -160,6 +199,7 @@ describe("ComentariosService", () => {
         author,
       ),
     ).resolves.toEqual(expect.objectContaining({ content: comment.content }));
+    await logged;
 
     expect(commentsRepository.save).toHaveBeenCalled();
     expect(loggerError).toHaveBeenCalledWith(
@@ -254,7 +294,12 @@ describe("ComentariosService", () => {
     const moderator = { ...otherUser, role: UserRole.MODERADOR };
 
     await expect(service.remove(10, moderator)).resolves.toBeUndefined();
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
+    expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
+      comment.publication.id,
+      author.id,
+      comment.id,
+    );
     expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
       author.email,
       expect.objectContaining({
@@ -265,40 +310,75 @@ describe("ComentariosService", () => {
         cascadeDeletion: false,
       }),
     );
-    expect(commentsRepository.remove.mock.invocationCallOrder[0]).toBeLessThan(
-      mailService.sendModerationNotice.mock.invocationCallOrder[0],
+    expect(eventsGateway.emitModerationAlert).toHaveBeenCalledWith(
+      author.id,
+      expect.objectContaining({
+        entityType: "comment",
+        entityId: comment.id,
+        action: "DELETED",
+        moderatedByRole: UserRole.MODERADOR,
+        timestamp: expect.any(String),
+      }),
     );
+    const alert = eventsGateway.emitModerationAlert.mock.calls[0][1];
+    expect(new Date(alert.timestamp).toISOString()).toBe(alert.timestamp);
   });
 
   it("allows an admin to delete another user’s comment and sends a receipt", async () => {
     const admin = { ...otherUser, role: UserRole.ADMIN };
 
     await expect(service.remove(10, admin)).resolves.toBeUndefined();
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
+    expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
+      comment.publication.id,
+      author.id,
+      comment.id,
+    );
     expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
       author.email,
       expect.objectContaining({ executorRole: UserRole.ADMIN }),
+    );
+    expect(eventsGateway.emitModerationAlert).toHaveBeenCalledWith(
+      author.id,
+      expect.objectContaining({
+        entityType: "comment",
+        entityId: comment.id,
+        action: "DELETED",
+        moderatedByRole: UserRole.ADMIN,
+        timestamp: expect.any(String),
+      }),
     );
   });
 
   it("does not send a moderation receipt when the comment author deletes it", async () => {
     await expect(service.remove(10, author)).resolves.toBeUndefined();
 
-    expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+    expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
+    expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
+      comment.publication.id,
+      author.id,
+      comment.id,
+    );
     expect(mailService.sendModerationNotice).not.toHaveBeenCalled();
+    expect(eventsGateway.emitModerationAlert).not.toHaveBeenCalled();
   });
 
   it("keeps comment deletion successful when SMTP fails", async () => {
     const moderator = { ...otherUser, role: UserRole.MODERADOR };
     const smtpError = new Error("SMTP unavailable");
     mailService.sendModerationNotice.mockRejectedValueOnce(smtpError);
+    let resolveLogged!: () => void;
+    const logged = new Promise<void>((resolve) => {
+      resolveLogged = resolve;
+    });
     const loggerError = jest
       .spyOn(Logger.prototype, "error")
-      .mockImplementation(() => undefined);
+      .mockImplementation(() => resolveLogged());
 
     try {
       await expect(service.remove(10, moderator)).resolves.toBeUndefined();
-      expect(commentsRepository.remove).toHaveBeenCalledWith(comment);
+      await logged;
+      expect(commentsRepository.softRemove).toHaveBeenCalledWith(comment);
       expect(loggerError).toHaveBeenCalledWith(
         expect.stringContaining("comentario 10"),
         smtpError.stack,
@@ -312,7 +392,45 @@ describe("ComentariosService", () => {
     await expect(service.remove(10, otherUser)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
-    expect(commentsRepository.remove).not.toHaveBeenCalled();
+    expect(commentsRepository.softRemove).not.toHaveBeenCalled();
+    expect(eventsService.emitPublicationUpdated).not.toHaveBeenCalled();
+    expect(eventsService.emitCommentDeleted).not.toHaveBeenCalled();
+    expect(eventsGateway.emitModerationAlert).not.toHaveBeenCalled();
+  });
+
+  it("uses saved comment details even if repository removal mutates the entity", async () => {
+    const moderator = { ...otherUser, role: UserRole.MODERADOR };
+    let finishEmail!: () => void;
+    const loadedComment = {
+      ...comment,
+      publication: { ...comment.publication },
+      author: { ...comment.author },
+    };
+    mailService.sendModerationNotice.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishEmail = resolve;
+      }),
+    );
+    commentsRepository.findOne.mockResolvedValueOnce(loadedComment);
+    commentsRepository.softRemove.mockImplementationOnce(async (entity) => {
+      Object.assign(entity, { id: undefined, publication: undefined });
+      return entity;
+    });
+
+    await service.remove(10, moderator);
+
+    expect(eventsService.emitCommentDeleted).toHaveBeenCalledWith(
+      20,
+      author.id,
+      10,
+    );
+    expect(mailService.sendModerationNotice).toHaveBeenCalledWith(
+      author.email,
+      expect.objectContaining({
+        reference: "Comentario #10 en «Publicación de referencia»",
+      }),
+    );
+    finishEmail();
   });
 });
 
