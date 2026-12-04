@@ -5,15 +5,16 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { join } from "node:path";
 import { AppModule } from "./app.module";
-import { createCorsOptions } from "./cors.config";
+import { createCorsOptionsDelegate } from "./cors.config";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.useStaticAssets(join(__dirname, "..", "public", "ws-demo"), {
     prefix: "/ws-demo",
   });
+  
   app.enableCors(
-    createCorsOptions(app.get(ConfigService).get<string>("CORS_ORIGINS")),
+    createCorsOptionsDelegate(app.get(ConfigService).get<string>("CORS_ORIGINS")),
   );
   app.useGlobalPipes(
     new ValidationPipe({
@@ -36,6 +37,9 @@ async function bootstrap(): Promise<void> {
   );
 
   await app.listen(process.env.PORT ?? 3000);
+
+  const url = (await app.getUrl()).replace("[::1]", "localhost");
+  console.log(`La API está corriendo en: ${url}`);
 }
 
 void bootstrap();

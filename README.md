@@ -73,6 +73,32 @@ Los endpoints de likes son:
 /publications/:publicationId/likes/count`. Las escrituras requieren un bearer
 token emitido por autenticación.
 
+### Inicializar el primer administrador
+
+1. Aplica las migraciones pendientes con `npm run migration:run`. En una base
+   existente, revisa antes el historial y respalda los datos.
+2. Genera un código secreto con
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+   Configúralo en el entorno como `ADMIN_BOOTSTRAP_CODE`; no lo compartas ni lo
+   subas a Git. Si la variable está ausente, la inicialización está desactivada.
+3. Inicia la API y abre Swagger en `/api/docs` mediante HTTPS fuera del entorno
+   local. En `POST /auth/bootstrap-admin`, introduce el valor de
+   `ADMIN_BOOTSTRAP_CODE` en el campo `x-bootstrap-secret`.
+4. Envía la solicitud con nombre, correo y contraseña. El código se envía en
+   esa cabecera, solo para esta ruta; no se usa el botón **Authorize**. La
+   contraseña se guarda como hash. El código solo puede usarse si no existe un
+   administrador y no se ha utilizado antes, incluso si luego se elimina esa
+   cuenta. Una transacción protege el uso único entre solicitudes simultáneas.
+5. Elimina el código de las variables del despliegue y reinicia. Inicia sesión
+   normalmente en `POST /auth/login` para obtener un JWT de usuario.
+
+El código de inicialización no es un JWT ni sustituye al JWT de acceso; no
+caduca, por lo que debe mantenerse secreto hasta usarlo. No registres las
+credenciales ni el encabezado secreto en la aplicación o proxies. La creación no ocurre
+automáticamente al arrancar: requiere el canje en Swagger. Restaurar una copia
+anterior de la base también restaura el estado de uso del código. La migración
+de inicialización no permite revertirse, para no borrar ese estado de uso.
+
 ## Documentos de equipo
 
 - `.github/copilot-instructions.md`: contexto y reglas compartidas para Copilot.
@@ -102,7 +128,8 @@ destructiva de TypeORM. Aplica las migraciones pendientes con
   comas, por ejemplo `http://localhost:3000,https://ejemplo.com`. La aplicación
   requiere al menos un origen y compara cada origen exactamente. CORS permite
   solo los métodos `GET`, `POST`, `PATCH` y `DELETE` y las cabeceras
-  `Authorization` y `Content-Type`. Las solicitudes sin `Origin` no se
+  `Authorization` y `Content-Type`; la ruta de inicialización de administrador
+  permite también `x-bootstrap-secret`. Las solicitudes sin `Origin` no se
   restringen por CORS; la autenticación y autorización siguen siendo necesarias.
 - Límite por IP y ruta en una ventana de 60 segundos: 60 peticiones por
   defecto, 5 en `POST /auth/login` y 15 en `POST /publications` y

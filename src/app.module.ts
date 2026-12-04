@@ -38,6 +38,7 @@ import { UsersModule } from "./users/users.module";
           .invalid("REEMPLAZAR_POR_UN_SECRETO_ALEATORIO")
           .required(),
         JWT_EXPIRES_IN: Joi.string().default("1d"),
+        ADMIN_BOOTSTRAP_CODE: Joi.string().pattern(/^[0-9a-f]{64}$/).optional(),
         MAIL_HOST: Joi.string().required(),
         MAIL_PORT: Joi.number().port().default(587),
         MAIL_USER: Joi.string().required(),

@@ -81,6 +81,13 @@ describe('JWT and role guards (integration)', () => {
     await request(app.getHttpServer()).get('/guard-test/protected').expect(401);
   });
 
+  it('rejects a bootstrap code as a user JWT', async () => {
+    await request(app.getHttpServer())
+      .get('/guard-test/protected')
+      .set('Authorization', `Bearer ${'a'.repeat(64)}`)
+      .expect(401);
+  });
+
   it('validates the token and attaches the current user to request.user', async () => {
     const token = await jwtService.signAsync({}, { subject: String(currentUser.id) });
 

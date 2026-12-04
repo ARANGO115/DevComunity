@@ -1,7 +1,7 @@
 import { Controller, Get, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { createCorsOptions } from '../src/cors.config';
+import { createCorsOptions, createCorsOptionsDelegate } from '../src/cors.config';
 
 @Controller('publications')
 class PublicationsTestController {
@@ -20,7 +20,7 @@ describe('CORS (HTTP)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     app.enableCors(
-      createCorsOptions(' https://frontend.example.com, http://localhost:3000 '),
+      createCorsOptionsDelegate(' https://frontend.example.com, http://localhost:3000 '),
     );
     await app.init();
   });
@@ -75,6 +75,29 @@ describe('CORS (HTTP)', () => {
     expect(response.headers['access-control-allow-methods']).toBe(
       'GET,POST,PATCH,DELETE',
     );
+    expect(response.headers['access-control-allow-headers']).toBe(
+      'Authorization,Content-Type',
+    );
+  });
+
+  it('permite la cabecera de inicialización solo en su ruta', async () => {
+    for (const path of ['/auth/bootstrap-admin', '/auth/bootstrap-admin/', '/AUTH/bootstrap-admin']) {
+      const response = await request(app.getHttpServer())
+        .options(path)
+        .set('Origin', 'http://localhost:3000')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type,x-bootstrap-secret')
+        .expect(204);
+      expect(response.headers['access-control-allow-headers']).toBe(
+        'Authorization,Content-Type,x-bootstrap-secret',
+      );
+    }
+    const response = await request(app.getHttpServer())
+      .options('/publications')
+      .set('Origin', 'http://localhost:3000')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'x-bootstrap-secret')
+      .expect(204);
     expect(response.headers['access-control-allow-headers']).toBe(
       'Authorization,Content-Type',
     );

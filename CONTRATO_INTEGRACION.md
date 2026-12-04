@@ -106,6 +106,14 @@ Estas rutas son una propuesta inicial; comprobar las rutas existentes y actualiz
 
 Los roles son los valores fijos de `UserRole` (`ADMIN`, `MODERADOR`, `USUARIO`); no se crean, modifican ni eliminan por API. Las respuestas administrativas de usuarios no incluyen contraseña ni hash. El registro público continúa en `POST /auth/register` y no permite elegir un rol privilegiado.
 
+La inicialización excepcional del primer administrador se realiza mediante
+`POST /auth/bootstrap-admin` con un código independiente de un solo uso,
+configurado por el despliegue y enviado en la cabecera `x-bootstrap-secret`
+de esta ruta. No es un JWT de
+usuario. La operación requiere que no exista ADMIN y registra el consumo en la
+base de datos; no permite elegir un rol ni altera el registro público. El equipo
+debe aplicar la migración correspondiente antes de utilizarla.
+
 ### Publicaciones
 - `POST /publications`
 - `GET /publications`
